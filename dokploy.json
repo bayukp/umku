@@ -1,0 +1,20 @@
+{
+  "name": "umku",
+  "type": "application",
+  "buildType": "dockerfile",
+  "dockerfile": "Dockerfile",
+  "publishDirectory": ".next",
+  "port": 3000,
+  "domains": [
+    {
+      "host": "umku.103.127.136.2.nip.io",
+      "https": true,
+      "port": 3000,
+      "certificateType": "letsencrypt"
+    }
+  ],
+  "env": [
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+  ]
+}

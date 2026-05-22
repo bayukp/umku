@@ -2,17 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, getInvoices, getCustomers } from "@/lib/supabase";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatRupiah } from "@/lib/utils";
-import { Invoice, Users, FileText, LogOut } from "lucide-react";
+import { FileText, Users, LogOut, TrendingUp, TrendingDown, Plus } from "lucide-react";
+import Link from "next/link";
 
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({
+    totalInvoices: 0,
+    totalCustomers: 0,
+    totalRevenue: 0,
+    paidInvoices: 0,
+    pendingInvoices: 0,
+  });
+  const [recentInvoices, setRecentInvoices] = useState<any[]>([]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -21,7 +30,7 @@ export default function DashboardPage() {
         return;
       }
       setUser(user);
-      setLoading(false);
+      loadData();
     });
 
     const {
@@ -34,6 +43,28 @@ export default function DashboardPage() {
 
     return () => subscription.unsubscribe();
   }, [router]);
+
+  async function loadData() {
+    const [{ data: invoices }, { data: customers }] = await Promise.all([
+      getInvoices(),
+      getCustomers(),
+    ]);
+
+    const totalRevenue = invoices?.reduce((sum: number, inv: any) => sum + (inv.status === 'paid' ? inv.total : 0), 0) || 0;
+    const paidCount = invoices?.filter((inv: any) => inv.status === 'paid').length || 0;
+    const pendingCount = invoices?.filter((inv: any) => inv.status === 'sent' || inv.status === 'draft').length || 0;
+
+    setStats({
+      totalInvoices: invoices?.length || 0,
+      totalCustomers: customers?.length || 0,
+      totalRevenue,
+      paidInvoices: paidCount,
+      pendingInvoices: pendingCount,
+    });
+
+    setRecentInvoices(invoices?.slice(0, 5) || []);
+    setLoading(false);
+  }
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -48,6 +79,20 @@ export default function DashboardPage() {
     );
   }
 
+  const statusColors: Record<string, string> = {
+    draft: "bg-slate-100 text-slate-700",
+    sent: "bg-blue-100 text-blue-700",
+    paid: "bg-green-100 text-green-700",
+    overdue: "bg-red-100 text-red-700",
+  };
+
+  const statusLabels: Record<string, string> = {
+    draft: "Draft",
+    sent: "Terkirim",
+    paid: "Lunas",
+    overdue: "Jatuh Tempo",
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
@@ -55,7 +100,7 @@ export default function DashboardPage() {
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center">
-              <Invoice className="w-4 h-4 text-white" />
+              <FileText className="w-4 h-4 text-white" />
             </div>
             <span className="font-bold text-slate-900">UMKU</span>
           </div>
@@ -72,15 +117,30 @@ export default function DashboardPage() {
           <h1 className="text-xl font-bold text-slate-900">Dashboard</h1>
         </div>
 
+        {/* Quick Action */}
+        <Link href="/invoices/new">
+          <Card className="bg-slate-900 text-white border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors">
+            <CardContent className="p-4 flex items-center gap-3">
+              <div className="w-10 h-10 bg-white/10 rounded-lg flex items-center justify-center">
+                <Plus className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="font-semibold">Buat Invoice Baru</p>
+                <p className="text-xs text-slate-300">Buat dan bagikan invoice dalam hitungan menit</p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         {/* Stats */}
         <div className="grid grid-cols-2 gap-3">
-          <Card className="bg-slate-900 text-white border-slate-800">
+          <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <FileText className="w-4 h-4 text-slate-300" />
-                <span className="text-xs text-slate-300">Total Invoice</span>
+                <FileText className="w-4 h-4 text-slate-500" />
+                <span className="text-xs text-slate-500">Total Invoice</span>
               </div>
-              <p className="text-2xl font-bold">0</p>
+              <p className="text-2xl font-bold text-slate-900">{stats.totalInvoices}</p>
             </CardContent>
           </Card>
 
@@ -90,27 +150,76 @@ export default function DashboardPage() {
                 <Users className="w-4 h-4 text-slate-500" />
                 <span className="text-xs text-slate-500">Pelanggan</span>
               </div>
-              <p className="text-2xl font-bold text-slate-900">0</p>
+              <p className="text-2xl font-bold text-slate-900">{stats.totalCustomers}</p>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-green-50 border-green-100">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <TrendingUp className="w-4 h-4 text-green-600" />
+                <span className="text-xs text-green-600">Pendapatan</span>
+              </div>
+              <p className="text-xl font-bold text-green-700">{formatRupiah(stats.totalRevenue)}</p>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-amber-50 border-amber-100">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <TrendingDown className="w-4 h-4 text-amber-600" />
+                <span className="text-xs text-amber-600">Menunggu</span>
+              </div>
+              <p className="text-xl font-bold text-amber-700">{stats.pendingInvoices}</p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Recent invoices placeholder */}
+        {/* Recent invoices */}
         <div>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-slate-900">Invoice Terbaru</h2>
-            <Button variant="ghost" size="sm" className="text-xs">
-              Lihat Semua
-            </Button>
+            <Link href="/invoices">
+              <Button variant="ghost" size="sm" className="text-xs">
+                Lihat Semua
+              </Button>
+            </Link>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
-            <FileText className="w-8 h-8 text-slate-300 mx-auto mb-3" />
-            <p className="text-sm text-slate-500">Belum ada invoice</p>
-            <Button className="mt-4" size="sm">
-              Buat Invoice Pertama
-            </Button>
-          </div>
+          {recentInvoices.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+              <FileText className="w-8 h-8 text-slate-300 mx-auto mb-3" />
+              <p className="text-sm text-slate-500">Belum ada invoice</p>
+              <Link href="/invoices/new">
+                <Button className="mt-4" size="sm">
+                  Buat Invoice Pertama
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recentInvoices.map((inv) => (
+                <Link key={inv.id} href={`/invoices/${inv.id}`}>
+                  <Card className="cursor-pointer hover:shadow-md transition-shadow">
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">{inv.invoice_number}</p>
+                          <p className="text-xs text-slate-500">{inv.customers?.name || "Tanpa Nama"}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-bold">{formatRupiah(inv.total)}</p>
+                          <Badge className={`text-xs ${statusColors[inv.status] || ""}`}>
+                            {statusLabels[inv.status] || inv.status}
+                          </Badge>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </main>
     </div>

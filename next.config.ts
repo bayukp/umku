@@ -7,6 +7,8 @@ const nextConfig: NextConfig = withPWA({
   skipWaiting: true,
   disable: process.env.NODE_ENV === "development",
 })({
+  output: 'standalone',
+  turbopack: {},
   /* config options here */
 });
 
