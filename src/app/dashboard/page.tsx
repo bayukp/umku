@@ -2,17 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, getInvoices, getCustomers } from "@/lib/supabase";
+import { getInvoices, getCustomers, checkOverdueInvoices } from "@/lib/invoices";
+import { getDashboardStats, initDemoData } from "@/lib/supabase";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatRupiah } from "@/lib/utils";
-import { FileText, Users, LogOut, TrendingUp, TrendingDown, Plus } from "lucide-react";
+import { FileText, Users, TrendingUp, TrendingDown, Plus, AlertTriangle, Settings } from "lucide-react";
 import Link from "next/link";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     totalInvoices: 0,
@@ -20,56 +20,36 @@ export default function DashboardPage() {
     totalRevenue: 0,
     paidInvoices: 0,
     pendingInvoices: 0,
+    overdueInvoices: 0,
+    totalPending: 0,
+    totalOverdue: 0,
   });
   const [recentInvoices, setRecentInvoices] = useState<any[]>([]);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) {
-        router.push("/auth/login");
-        return;
-      }
-      setUser(user);
-      loadData();
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        router.push("/auth/login");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [router]);
+    // Initialize demo data on first load
+    initDemoData();
+    loadData();
+  }, []);
 
   async function loadData() {
-    const [{ data: invoices }, { data: customers }] = await Promise.all([
-      getInvoices(),
-      getCustomers(),
-    ]);
-
-    const totalRevenue = invoices?.reduce((sum: number, inv: any) => sum + (inv.status === 'paid' ? inv.total : 0), 0) || 0;
-    const paidCount = invoices?.filter((inv: any) => inv.status === 'paid').length || 0;
-    const pendingCount = invoices?.filter((inv: any) => inv.status === 'sent' || inv.status === 'draft').length || 0;
-
-    setStats({
-      totalInvoices: invoices?.length || 0,
-      totalCustomers: customers?.length || 0,
-      totalRevenue,
-      paidInvoices: paidCount,
-      pendingInvoices: pendingCount,
-    });
-
-    setRecentInvoices(invoices?.slice(0, 5) || []);
-    setLoading(false);
+    try {
+      // Check and update overdue invoices
+      await checkOverdueInvoices();
+      
+      // Get dashboard stats
+      const dashboardStats = await getDashboardStats();
+      setStats(dashboardStats);
+      
+      // Get recent invoices
+      const invoices = await getInvoices();
+      setRecentInvoices(invoices?.slice(0, 5) || []);
+    } catch (err) {
+      console.error("Gagal memuat data:", err);
+    } finally {
+      setLoading(false);
+    }
   }
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/auth/login");
-  };
 
   if (loading) {
     return (
@@ -84,6 +64,7 @@ export default function DashboardPage() {
     sent: "bg-blue-100 text-blue-700",
     paid: "bg-green-100 text-green-700",
     overdue: "bg-red-100 text-red-700",
+    cancelled: "bg-gray-100 text-gray-700",
   };
 
   const statusLabels: Record<string, string> = {
@@ -91,6 +72,7 @@ export default function DashboardPage() {
     sent: "Terkirim",
     paid: "Lunas",
     overdue: "Jatuh Tempo",
+    cancelled: "Dibatalkan",
   };
 
   return (
@@ -104,9 +86,11 @@ export default function DashboardPage() {
             </div>
             <span className="font-bold text-slate-900">UMKU</span>
           </div>
-          <Button variant="ghost" size="sm" onClick={handleLogout}>
-            <LogOut className="w-4 h-4" />
-          </Button>
+          <Link href="/settings">
+            <Button variant="ghost" size="sm">
+              <Settings className="w-4 h-4" />
+            </Button>
+          </Link>
         </div>
       </header>
 
@@ -175,6 +159,19 @@ export default function DashboardPage() {
           </Card>
         </div>
 
+        {/* Overdue alert */}
+        {stats.overdueInvoices > 0 && (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-red-800">{stats.overdueInvoices} Invoice Jatuh Tempo</p>
+              <p className="text-xs text-red-600 mt-0.5">
+                Total tunggakan: {formatRupiah(stats.totalOverdue)}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Recent invoices */}
         <div>
           <div className="flex items-center justify-between mb-3">
@@ -205,7 +202,7 @@ export default function DashboardPage() {
                       <div className="flex items-start justify-between">
                         <div>
                           <p className="text-sm font-semibold text-slate-900">{inv.invoice_number}</p>
-                          <p className="text-xs text-slate-500">{inv.customers?.name || "Tanpa Nama"}</p>
+                          <p className="text-xs text-slate-500">{inv.customer?.name || "Tanpa Nama"}</p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-bold">{formatRupiah(inv.total)}</p>

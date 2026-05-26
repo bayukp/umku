@@ -17,23 +17,8 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setError("");
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    setLoading(false);
-
-    if (error) {
-      setError(error.message === "Invalid login credentials" ? "Email atau kata sandi salah" : error.message);
-      return;
-    }
-
+    // Skip auth for MVP - redirect to dashboard
     router.push("/dashboard");
-    router.refresh();
   };
 
   return (

@@ -1,4 +1,5 @@
 import { Invoice, InvoiceLineItem } from "./invoices";
+import { getAppSettings } from "./supabase";
 
 export function generateInvoicePDF(invoice: Invoice): Blob {
   const html = generateInvoiceHTML(invoice);
@@ -7,10 +8,18 @@ export function generateInvoicePDF(invoice: Invoice): Blob {
 }
 
 export function generateInvoiceHTML(invoice: Invoice): string {
-  const companyName = "Nama Bisnis Anda";
-  const companyAddress = "Alamat Bisnis Anda";
-  const companyPhone = "Telepon Bisnis Anda";
-  const companyEmail = "email@bisnisanda.com";
+  const settings = typeof window !== "undefined" ? getAppSettings() : {
+    companyName: "Nama Bisnis Anda",
+    companyAddress: "",
+    companyPhone: "",
+    companyEmail: "",
+    logoUrl: "",
+  };
+  
+  const companyName = settings.companyName || "Nama Bisnis Anda";
+  const companyAddress = settings.companyAddress || "";
+  const companyPhone = settings.companyPhone || "";
+  const companyEmail = settings.companyEmail || "";
   const paymentInstructions = `Transfer ke rekening:\nBank: [Nama Bank]\nNo. Rekening: [Nomor Rekening]\nAtas Nama: [Nama Pemilik Rekening]`;
 
   const formatRupiah = (amount: number): string => {
@@ -108,9 +117,9 @@ export function generateInvoiceHTML(invoice: Invoice): string {
     <div class="header">
       <div class="company-info">
         <h1>${companyName}</h1>
-        <p>${companyAddress}</p>
-        <p>${companyPhone}</p>
-        <p>${companyEmail}</p>
+        ${companyAddress ? `<p>${companyAddress}</p>` : ""}
+        ${companyPhone ? `<p>${companyPhone}</p>` : ""}
+        ${companyEmail ? `<p>${companyEmail}</p>` : ""}
       </div>
       <div class="invoice-title">
         <h2>INVOICE</h2>

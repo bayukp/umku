@@ -8,6 +8,9 @@ const nextConfig: NextConfig = withPWA({
   disable: process.env.NODE_ENV === "development",
 })({
   output: 'standalone',
+  images: {
+    unoptimized: true,
+  },
   turbopack: {},
   /* config options here */
 });

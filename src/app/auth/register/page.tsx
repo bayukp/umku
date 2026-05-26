@@ -33,19 +33,11 @@ export default function RegisterPage() {
 
     setLoading(true);
 
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-    });
-
-    setLoading(false);
-
-    if (error) {
-      setError(error.message);
-      return;
-    }
-
-    setSuccess(true);
+    // Skip auth for MVP - just redirect
+    setTimeout(() => {
+      setLoading(false);
+      setSuccess(true);
+    }, 500);
   };
 
   if (success) {
